@@ -645,8 +645,8 @@ function renderCalendar(){
   const y=calCursor.getFullYear(),m=calCursor.getMonth();
   $("calTitle").textContent=calCursor.toLocaleString("en",{month:"long"})+" "+y;
   const g=$("calGrid");g.innerHTML="";
-  for(const d of ["S","M","T","W","T","F","S"]){const el=document.createElement("div");el.className="dow";el.textContent=d;g.appendChild(el);}
-  const first=new Date(y,m,1).getDay(),len=new Date(y,m+1,0).getDate(),t=today();
+  for(const d of ["M","T","W","T","F","S","S"]){const el=document.createElement("div");el.className="dow";el.textContent=d;g.appendChild(el);}
+  const first=(new Date(y,m,1).getDay()+6)%7,len=new Date(y,m+1,0).getDate(),t=today(); // Monday-first offset
   for(let i=0;i<first;i++)g.appendChild(document.createElement("div"));
   for(let day=1;day<=len;day++){
     const ds=y+"-"+pad(m+1)+"-"+pad(day);
