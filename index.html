@@ -1591,8 +1591,8 @@ function render(){
 function calHTML(days,y,m){
   const t=today();
   let h="";
-  for(const d of ["S","M","T","W","T","F","S"])h+='<div class="dow">'+d+'</div>';
-  const first=new Date(y,m,1).getDay(),len=new Date(y,m+1,0).getDate();
+  for(const d of ["M","T","W","T","F","S","S"])h+='<div class="dow">'+d+'</div>';
+  const first=(new Date(y,m,1).getDay()+6)%7,len=new Date(y,m+1,0).getDate(); // Monday-first offset
   for(let i=0;i<first;i++)h+="<div></div>";
   for(let day=1;day<=len;day++){
     const ds=y+"-"+pad(m+1)+"-"+pad(day),e=days[ds];
