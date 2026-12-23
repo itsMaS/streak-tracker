@@ -24,6 +24,8 @@ poked.
 
 - Daily log with optional plank duration (min:sec) and a migraine checkbox —
   a migraine day is skipped without breaking the streak, but doesn't increase it
+- On a migraine day, tap which medication was taken (Maxalt and Dolmen are set up
+  by default) on the Today card or in the day editor; it goes into the diary
 - Recovery day: the day after a migraine can be marked as recovery (one per
   migraine). Like a migraine day it keeps the streak without growing it;
   removing the migraine clears the recovery day after it

@@ -443,6 +443,9 @@
   .eff button.on.y{border-color:var(--mint);background:#E8F6F0;color:#4E9A80}
   .eff button.on.p{border-color:var(--sun);background:#FFF7E4;color:#B98A2B}
   .eff button.on.n{border-color:#F3C1BB;background:#FDEEEC;color:#C0504A}
+  .meds-taken{margin:10px 0}
+  .meds-taken>small{display:block;color:var(--muted);font-size:10px;letter-spacing:.8px;text-transform:uppercase;margin-bottom:6px}
+  .meds-taken .mchip{padding:9px 16px}
   .md-add{display:flex;gap:8px;margin-top:8px}
   .md-add .tinput{flex:1;padding:8px 11px;font-size:13px}
   textarea.tinput{resize:vertical;min-height:64px;font-size:14px;font-weight:700}
@@ -698,7 +701,8 @@
       <small>Activities</small>
       <div class="act-chips" id="edActs"></div>
     </div>
-    <div class="card-note">Toggle all off to clear the day. <button class="linkbtn" id="edDet">Migraine details</button></div>
+    <div class="meds-taken" id="edMedsField"><small>Medication taken</small><div class="mchips" id="edMeds"></div></div>
+    <div class="card-note">Turn everything off to clear the day. <button class="linkbtn" id="edDet">Migraine details</button></div>
     <button class="done-btn" id="edSave">Save</button>
   </div>
 </div>
@@ -709,7 +713,7 @@
     <h2>How it works</h2>
     <ul class="info-list">
       <li><span class="i">💪</span><span>Log a workout every day to grow the streak. Adding activities (plank, run, ride…) with how much you did is optional.</span></li>
-      <li><span class="i">🧠</span><span>Migraine day: the streak is kept safe but doesn't grow. You can still log a workout on a migraine day — then it counts.</span></li>
+      <li><span class="i">🧠</span><span>Migraine day: the streak is kept safe but doesn't grow. You can still log a workout on a migraine day — then it counts. Tap the medication you took to record it.</span></li>
       <li><span class="i" data-ico="bed"></span><span>Recovery day: the day after a migraine can be marked as recovery. Like a migraine day it keeps the streak safe without growing it. One per migraine.</span></li>
       <li><span class="i" data-ico="storm"></span><span>Migraine tab: optional details (severity, meds, triggers, notes), patterns, a doctor report you can save as PDF, and a backup file. Details stay on this phone and are never shared with buddies.</span></li>
       <li><span class="i">📅</span><span>Tap any past day in the calendar or week row to add, change, or clear it.</span></li>
@@ -889,7 +893,7 @@ const KEY="wiggle-squad-v1";
 /* migLog/meds/trigCustom/profile are the migraine diary: local only, never synced */
 const freshState=()=>({v:4,days:{},remTime:"19:00",remOn:false,soundOn:true,lastRemind:"",buddy:null,friends:[],
   coins:0,farm:{},pets:[],lastEarn:"",tab:"streak",
-  migLog:{},meds:[],trigCustom:[],profile:{name:"",dob:""},lastExport:"",lastBackup:"",nudgeSkip:{}});
+  migLog:{},meds:[],medSeed:false,trigCustom:[],profile:{name:"",dob:""},lastExport:"",lastBackup:"",nudgeSkip:{}});
 let state=freshState();
 try{const raw=localStorage.getItem(KEY);if(raw)state=Object.assign(state,JSON.parse(raw));}catch(e){}
 function normalizeState(){
@@ -908,6 +912,12 @@ function normalizeState(){
   for(const k of ["migLog","nudgeSkip","profile"])
     if(!state[k]||typeof state[k]!=="object"||Array.isArray(state[k]))state[k]=f[k];
   for(const k of ["meds","trigCustom"])if(!Array.isArray(state[k]))state[k]=[];
+  /* offer the usual medicines once; removing them later sticks */
+  if(!state.medSeed){
+    for(const [id,name] of [["maxalt","Maxalt"],["dolmen","Dolmen"]])
+      if(!state.meds.some(m=>String(m.name).toLowerCase().startsWith(id)))state.meds.push({id,name,kind:"acute"});
+    state.medSeed=true;
+  }
   state.v=4;
 }
 normalizeState();
@@ -1054,12 +1064,19 @@ function renderToday(){
         recBox+
       '</div>'+
       '<button class="logbtn" id="logBtn">Log workout 💪</button>'+
+      (migOn?medsTaken(dayMeds(t),"todayMeds"):'')+
       (migOn?'<div class="card-note">Migraine marked — today is streak-safe. A workout still counts if you log one. '+
         '<button class="linkbtn" id="migDet">'+(state.migLog[t]?"Edit details":"Add details")+'</button></div>':'')+
       (recOn?'<div class="card-note">Recovery day - streak-safe after yesterday\'s migraine. A workout still counts if you log one.</div>':'');
     $("migBox").onclick=toggleMig;
     if($("recBox"))$("recBox").onclick=toggleRec;
     if($("migDet"))$("migDet").onclick=()=>openMigDetails(t);
+    if($("todayMeds"))$("todayMeds").onclick=ev=>{
+      const b=ev.target.closest("[data-med]");if(!b)return;
+      const meds=dayMeds(t);
+      toggleMed(meds,b.dataset.med);setDayMeds(t,meds);
+      save();render();buzz(15);
+    };
     $("logBtn").onclick=logWorkout;
     $("actAdd").onclick=()=>openActPicker(addTodayAct);
   }else{
@@ -1071,7 +1088,8 @@ function renderToday(){
     }
     c.innerHTML=
       '<div class="logged"><div class="status-chips">'+chips+
-        (migOn?'<span class="schip mig">🧠</span>':'')+
+        (migOn?'<span class="schip mig">🧠</span>'+
+          Object.keys(dayMeds(t)).map(id=>'<span class="schip mig">'+esc(medById(id).name)+'</span>').join(""):'')+
         (recOn?'<span class="schip rec">'+ICO.bed+'</span>':'')+
       '</div><button class="editbtn" id="todayEdit" aria-label="Edit today">✎</button></div>';
     $("todayEdit").onclick=()=>openEditor(t);
@@ -1857,13 +1875,14 @@ async function sendBuddyEvent(id,kind,okMsg){
 });
 
 /* ---------- day editor ---------- */
-let edDate=null,edEx=false,edMig=false,edRec=false,edActs={};
+let edDate=null,edEx=false,edMig=false,edRec=false,edActs={},edMeds={};
 function openEditor(ds){
   edDate=ds;
   const e=state.days[ds]||{};
   edEx=!!e.ex; edMig=!!e.mig; edRec=!!e.rec;
   edActs=Object.assign({},e.acts||{});
   if(e.p&&!edActs.plank)edActs.plank=e.p;
+  edMeds=dayMeds(ds);
   $("edDate").textContent=new Date(ds+"T12:00:00").toLocaleDateString("en",{weekday:"short",month:"short",day:"numeric"});
   renderEdActs();
   refreshSeg();
@@ -1894,11 +1913,17 @@ function refreshSeg(){
   /* recovery is only offered the day after a migraine */
   $("segRec").style.display=(edRec||recAllowed(edDate))?"":"none";
   $("edDet").style.display=edMig?"":"none";
+  $("edMeds").innerHTML=medChips(edMeds);
+  $("edMedsField").style.display=edMig&&acuteMeds(edMeds).length?"":"none";
   $("edActsField").style.display=edEx?"":"none";
 }
 $("segEx").onclick=()=>{edEx=!edEx;refreshSeg();};
 $("segMig").onclick=()=>{edMig=!edMig;if(edMig)edRec=false;refreshSeg();};
 $("segRec").onclick=()=>{edRec=!edRec;if(edRec)edMig=false;refreshSeg();};
+$("edMeds").onclick=e=>{
+  const b=e.target.closest("[data-med]");
+  if(b){toggleMed(edMeds,b.dataset.med);refreshSeg();}
+};
 function saveEditor(){
   const wasEx=!!(state.days[edDate]&&state.days[edDate].ex);
   if(!edEx&&!edMig&&!edRec){delete state.days[edDate];}
@@ -1908,7 +1933,7 @@ function saveEditor(){
       e.ex=true;
       if(Object.keys(edActs).length)e.acts=Object.assign({},edActs);
     }
-    if(edMig)e.mig=true;
+    if(edMig){e.mig=true;setDayMeds(edDate,edMeds);}
     else if(edRec)e.rec=true;
     state.days[edDate]=e;
   }
@@ -1967,6 +1992,19 @@ const trigName=id=>(allTriggers().find(x=>x.id===id)||{name:id}).name;
 const symName=id=>(SYMPTOMS.find(x=>x.id===id)||{name:id}).name;
 const durName=id=>(DURS.find(x=>x.id===id)||{name:""}).name;
 const medById=id=>state.meds.find(m=>m.id===id)||{id,name:"(removed)",kind:"acute"};
+/* medication taken on a day: {medId: effect}, kept in the diary entry */
+const dayMeds=ds=>Object.assign({},(state.migLog[ds]||{}).meds);
+const acuteMeds=taken=>state.meds.filter(m=>m.kind!=="prev"&&(!m.off||m.id in taken));
+const toggleMed=(meds,id)=>{if(id in meds)delete meds[id];else meds[id]="";};
+const medChips=taken=>acuteMeds(taken).map(m=>mchip(esc(m.name),m.id in taken,
+  'data-med="'+esc(m.id)+'" aria-pressed="'+(m.id in taken)+'"')).join("");
+const medsTaken=(taken,id)=>acuteMeds(taken).length
+  ?'<div class="meds-taken"><small>Medication taken</small><div class="mchips" id="'+id+'">'+medChips(taken)+'</div></div>':'';
+function setDayMeds(ds,meds){
+  const x=Object.assign({},state.migLog[ds]);
+  if(Object.keys(meds).length)x.meds=Object.assign({},meds);else delete x.meds;
+  if(Object.keys(x).length)state.migLog[ds]=x;else delete state.migLog[ds];
+}
 const fmtDay=(ds,o)=>new Date(ds+"T12:00:00").toLocaleDateString("en-GB",o||{day:"numeric",month:"short",year:"numeric"});
 const migKeys=(from,to)=>Object.keys(state.days).filter(k=>k>=from&&k<=to&&state.days[k].mig).sort();
 const flagCount=(f,from,to)=>Object.keys(state.days).filter(k=>k>=from&&k<=to&&state.days[k][f]).length;
@@ -2177,7 +2215,7 @@ function openMigDetails(ds){
 function renderMd(){
   $("mdSev").innerHTML=SEVS.map(x=>mchip(x.name,md.sev===x.v,'data-v="'+x.v+'"',"sev"+x.v)).join("");
   $("mdDur").innerHTML=DURS.map(x=>mchip(x.name,md.dur===x.id,'data-id="'+x.id+'"')).join("");
-  const meds=state.meds.filter(m=>m.kind!=="prev"&&(!m.off||m.id in md.meds));
+  const meds=acuteMeds(md.meds);
   let h="";
   for(const m of meds){
     const on=m.id in md.meds;
@@ -2200,7 +2238,7 @@ $("mdMeds").onclick=e=>{
   const f=e.target.closest("[data-eff]");
   if(f){const id=f.dataset.for;md.meds[id]=md.meds[id]===f.dataset.eff?"":f.dataset.eff;renderMd();return;}
   const b=e.target.closest("[data-med]");
-  if(b){const id=b.dataset.med;if(id in md.meds)delete md.meds[id];else md.meds[id]="";renderMd();}
+  if(b){const id=b.dataset.med;toggleMed(md.meds,id);renderMd();}
 };
 $("mdTrigAdd").onclick=()=>{
   const name=$("mdTrigNew").value.trim().slice(0,24);
@@ -2565,7 +2603,7 @@ $("resetBtn").onclick=()=>{
       rpc("push_unregister",{p_endpoint:pushSub.endpoint}).catch(()=>{});
       pushSub.unsubscribe().catch(()=>{});pushSub=null;
     }
-    state=freshState();
+    state=freshState();normalizeState();
     $("dbgBtn").style.display="none";
     save();render();
     $("setWrap").classList.remove("show");
