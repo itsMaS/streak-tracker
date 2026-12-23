@@ -2799,7 +2799,10 @@ $("calNext").onclick=()=>{calCursor.setMonth(calCursor.getMonth()+1);renderCalen
   const stack=[];   /* popups currently open, in opening order */
   let ownBacks=0;   /* popstates caused by our own history.back() calls */
   const mo=new MutationObserver(muts=>{
-    for(const m of muts){
+    /* opens before closes: when one popup replaces another, pushing after a
+       pending history.back() would leave the app one entry short */
+    const rank=m=>m.target.classList.contains("show")?0:1;
+    for(const m of muts.sort((a,b)=>rank(a)-rank(b))){
       const el=m.target,i=stack.indexOf(el);
       if(el.classList.contains("show")){
         if(i<0){stack.push(el);history.pushState({popup:stack.length},"");}
