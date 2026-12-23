@@ -1,0 +1,9 @@
+#!/bin/sh
+# Only main may be pushed. Deleting other branches is allowed.
+while read -r _ local_sha remote_ref _; do
+  [ "$remote_ref" = refs/heads/main ] && continue
+  case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+  echo "Blocked: push to main only, not $remote_ref. Use 'git push origin main' (see CLAUDE.md)." >&2
+  exit 1
+done
+exit 0

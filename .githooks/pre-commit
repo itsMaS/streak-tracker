@@ -1,0 +1,6 @@
+#!/bin/sh
+# Only main may be committed to (a rebase in progress has a detached HEAD).
+[ "$(git symbolic-ref -q --short HEAD)" = main ] && exit 0
+[ -d "$(git rev-parse --git-path rebase-merge)" ] && exit 0
+echo "Blocked: commit on main only. Run 'git checkout main' first (see CLAUDE.md)." >&2
+exit 1
